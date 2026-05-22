@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>症例発表 フィードフォワード</title>
+<style>
+  :root {
+    --line-green: #06C755;
+    --line-dark: #00B900;
+    --bg: #F0F0F0;
+    --white: #FFFFFF;
+    --text: #1A1A1A;
+    --muted: #888888;
+    --border: #E0E0E0;
+    --bubble-bg: #FFFFFF;
+    --selected: #E8F9EE;
+    --selected-border: #06C755;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body { font-family: -apple-system, 'Hiragino Sans', 'Noto Sans JP', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+  /* Header */
+  .header { background: var(--line-green); padding: 14px 16px; display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 100; }
+  .header-icon { width: 36px; height: 36px; background: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; }
+  .header-title { color: white; font-size: 15px; font-weight: 700; }
+  .header-sub { color: rgba(255,255,255,0.8); font-size: 11px; margin-top: 1px; }
+
+  /* Progress */
+  .progress-wrap { background: white; padding: 10px 16px; border-bottom: 1px solid var(--border); }
+  .progress-bar-bg { height: 4px; background: #E0E0E0; border-radius: 99px; overflow: hidden; }
+  .progress-bar { height: 100%; background: var(--line-green); border-radius: 99px; transition: width 0.4s ease; }
+  .progress-text { font-size: 11px; color: var(--muted); margin-top: 5px; text-align: right; }
+
+  /* Pages */
+  .pages { overflow: hidden; }
+  .page { display: none; padding: 16px; }
+  .page.active { display: block; }
+
+  /* Bubble */
+  .bubble-wrap { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 16px; }
+  .bubble-avatar { width: 38px; height: 38px; background: var(--line-green); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18px; flex-shrink: 0; margin-top: 2px; }
+  .bubble { background: var(--bubble-bg); border-radius: 4px 18px 18px 18px; padding: 12px 14px; max-width: calc(100% - 60px); box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+  .bubble .section-label { font-size: 10px; font-weight: 700; color: var(--line-dark); letter-spacing: 0.06em; text-transform: uppercase; margin-bottom: 4px; }
+  .bubble .question { font-size: 14px; font-weight: 700; line-height: 1.55; margin-bottom: 4px; }
+  .bubble .hint { font-size: 12px; color: var(--muted); line-height: 1.5; }
+
+  /* Check items */
+  .check-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+  .check-item {
+    background: var(--white); border: 1.5px solid var(--border);
+    border-radius: 12px; padding: 12px 14px;
+    display: flex; align-items: flex-start; gap: 12px;
+    cursor: pointer; transition: all 0.15s; -webkit-user-select: none; user-select: none;
+  }
+  .check-item.checked { background: var(--selected); border-color: var(--selected-border); }
+  .check-box {
+    width: 24px; height: 24px; border-radius: 50%;
+    border: 2px solid var(--border); background: white;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; transition: all 0.15s;
+  }
+  .check-item.checked .check-box { background: var(--line-green); border-color: var(--line-green); }
+  .check-box svg { display: none; }
+  .check-item.checked .check-box svg { display: block; }
+  .check-content { flex: 1; }
+  .check-tag { display: inline-block; font-size: 10px; font-weight: 700; color: var(--line-dark); background: #E8F9EE; border-radius: 999px; padding: 1px 8px; margin-bottom: 4px; }
+  .check-main { font-size: 13.5px; font-weight: 500; line-height: 1.55; color: var(--text); }
+  .check-item.checked .check-main { color: #00852A; }
+  .check-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; line-height: 1.5; }
+
+  /* Radio items */
+  .radio-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 20px; }
+  .radio-item {
+    background: var(--white); border: 1.5px solid var(--border);
+    border-radius: 12px; padding: 12px 14px;
+    display: flex; align-items: flex-start; gap: 12px;
+    cursor: pointer; transition: all 0.15s;
+  }
+  .radio-item.selected { background: var(--selected); border-color: var(--selected-border); }
+  .radio-circle {
+    width: 24px; height: 24px; border-radius: 50%;
+    border: 2px solid var(--border); background: white;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; transition: all 0.15s;
+  }
+  .radio-item.selected .radio-circle { border-color: var(--line-green); }
+  .radio-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--line-green); display: none; }
+  .radio-item.selected .radio-dot { display: block; }
+  .radio-arrow { font-size: 18px; flex-shrink: 0; margin-top: 1px; }
+  .radio-main { font-size: 13.5px; font-weight: 500; line-height: 1.55; }
+  .radio-item.selected .radio-main { color: #00852A; }
+  .radio-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; line-height: 1.5; }
+
+  /* Input fields */
+  .input-list { display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px; }
+  .input-field label { font-size: 12px; font-weight: 700; color: var(--muted); display: block; margin-bottom: 5px; letter-spacing: 0.04em; }
+  .input-field select, .input-field input {
+    width: 100%; padding: 12px 14px; border-radius: 10px;
+    border: 1.5px solid var(--border); background: var(--white);
+    font-family: inherit; font-size: 14px; color: var(--text);
+    outline: none; appearance: none; -webkit-appearance: none;
+  }
+  .input-field select { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M2 4l4 4 4-4' stroke='%23888' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; }
+  .input-field select:focus, .input-field input:focus { border-color: var(--line-green); }
+
+  /* Textarea */
+  .textarea-wrap { margin-bottom: 20px; }
+  .textarea-wrap label { font-size: 12px; font-weight: 700; color: var(--muted); display: block; margin-bottom: 5px; }
+  .textarea-wrap textarea {
+    width: 100%; padding: 12px 14px; border-radius: 10px;
+    border: 1.5px solid var(--border); background: var(--white);
+    font-family: inherit; font-size: 14px; line-height: 1.7;
+    color: var(--text); resize: none; min-height: 100px; outline: none;
+  }
+  .textarea-wrap textarea:focus { border-color: var(--line-green); }
+
+  /* Buttons */
+  .btn-next {
+    width: 100%; padding: 15px; border-radius: 12px;
+    background: var(--line-green); color: white; border: none;
+    font-family: inherit; font-size: 16px; font-weight: 700;
+    cursor: pointer; letter-spacing: 0.02em; margin-bottom: 8px;
+    transition: opacity 0.15s;
+  }
+  .btn-next:active { opacity: 0.8; }
+  .btn-back {
+    width: 100%; padding: 13px; border-radius: 12px;
+    background: transparent; color: var(--muted); border: 1.5px solid var(--border);
+    font-family: inherit; font-size: 14px; cursor: pointer;
+    margin-bottom: 20px;
+  }
+
+  /* Complete screen */
+  .complete { text-align: center; padding: 40px 16px; }
+  .complete .icon { font-size: 64px; margin-bottom: 16px; }
+  .complete h2 { font-size: 20px; font-weight: 700; margin-bottom: 8px; color: var(--line-dark); }
+  .complete p { font-size: 14px; color: var(--muted); line-height: 1.7; }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,0,0,0.75); color: white; padding: 10px 20px;
+    border-radius: 20px; font-size: 13px; opacity: 0;
+    transition: opacity 0.3s; pointer-events: none; white-space: nowrap; z-index: 999;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-icon">📋</div>
+  <div>
+    <div class="header-title">症例発表 フィードフォワード</div>
+    <div class="header-sub">気づいた良かった点をチェックしてください</div>
+  </div>
+</div>
+
+<div class="progress-wrap">
+  <div class="progress-bar-bg"><div class="progress-bar" id="progress-bar" style="width:0%"></div></div>
+  <div class="progress-text" id="progress-text">1 / 8</div>
+</div>
+
+<div class="pages" id="pages">
+
+  <!-- Page 0: 基本情報 -->
+  <div class="page active" data-page="0">
+    <div class="bubble-wrap">
+      <div class="bubble-avatar">🏥</div>
+      <div class="bubble">
+        <div class="section-label">基本情報</div>
+        <div class="question">発表者と評価者の情報を入力してください</div>
+      </div>
+    </div>
+    <div class="input-list">
+      <div class="input-field">
+        <label>発表者の所属施設</label>
+        <select id="presenter-facility">
+          <option value="" disabled selected>施設を選択</option>
+          <option>西条</option><option>寺家</option><option>ヒロシマ</option><option>スタジアム</option>
+        </select>
+      </div>
+      <div class="input-field">
+        <label>発表者名</label>
+        <input type="text" id="presenter-name" placeholder="氏名を入力">
+      </div>
+      <div class="input-field">
+        <label>評価者の所属施設</label>
+        <select id="evaluator-facility">
+          <option value="" disabled selected>施設を選択</option>
+          <option>西条</option><option>寺家</option><option>ヒロシマ</option><option>スタジアム</option>
+        </select>
+      </div>
+      <div class="input-field">
+        <label>評価者名</label>
+        <input type="text" id="evaluator-name" placeholder="氏名を入力">
+      </div>
+      <div class="input-field">
+        <label>実施日</label>
+        <input type="date" id="eval-date">
+      </div>
+    </div>
+    <button class="btn-next" onclick="nextPage(0)">次へ →</button>
+  </div>
+
+  <!-- Page 1: 情報収集 -->
+  <div class="page" data-page="1">
+    <div class="bubble-wrap">
+      <div class="bubble-avatar">🌱</div>
+      <div class="bubble">
+        <div class="section-label">01 情報収集・病歴聴取</div>
+        <div class="question">患者さんの情報を丁寧に収集・整理できていた場面をチェック</div>
+        <div class="hint">複数選択OK・なければスキップも可</div>
+      </div>
+    </div>
+    <div class="check-list" id="checks-1"></div>
+    <button class="btn-next" onclick="nextPage(1)">次へ →</button>
+    <button class="btn-back" onclick="prevPage(1)">← 戻る</button>
+  </div>
+
+  <!-- Page 2: 評価・臨床推論 -->
+  <div class="page" data-page="2">
+    <div class="bubble-wrap">
+      <div class="bubble-avatar">🔍</div>
+      <div class="bubble">
+        <div class="section-label">02 評価・臨床推論</div>
+        <div class="question">問題点の見立てと仮説検証のプロセスが伝わった場面をチェック</div>
+        <div class="hint">複数選択OK</div>
+      </div>
+    </div>
+    <div class="check-list" id="checks-2"></div>
+    <button class="btn-next" onclick="nextPage(2)">次へ →</button>
+    <button class="btn-back" onclick="prevPage(2)">← 戻る</button>
+  </div>
+
+  <!-- Page 3: 目標設定 -->
+  <div class="page" data-page="3">
+    <div class="bubble-wrap">
+      <div class="bubble-avatar">🎯</div>
+      <div class="bubble">
+        <div class="section-label">03 目標設定・治療計画</div>
+        <div class="question">患者さんの未来を見据えた計画立案ができていた場面をチェック</div>
+        <div class="hint">複数選択OK</div>
+      </div>
+    </div>
+    <div class="check-list" id="checks-3"></div>
+    <button class="btn-next" onclick="nextPage(3)">次へ →</button>
+    <button class="btn-back" onclick="prevPage(3)">← 戻る</button>
+  </div>
+
+  <!-- Page 4: 介入・効果判定 -->
+  <div class="page" data-page="4">
+    <div class="bubble-wrap">
+      <div class="bubble-avatar">📈</div>
+      <div class="bubble">
+        <div class="section-label">04 介入・効果判定</div>
+        <div class="question">治療の変化を客観的・丁寧に捉えられていた場面をチェック</div>
+        <div class="hint">複数選択OK</div>
+      </div>
+    </div>
+    <div class="check-list" id="checks-4"></div>
+    <button class="btn-next" onclick="nextPage(4)">次へ →</button>
+    <button class="btn-back" onclick="prevPage(4)">← 戻る</button>
+  </div>
+
+  <!-- Page 5: 発表 -->
+  <div class="page" data-page="5">
+    <div class="bubble-wrap">
+      <div class="bubble-avatar">🗣️</div>
+      <div class="bubble">
+        <div class="section-label">05 発表・プレゼンテーション</div>
+        <div class="question">臨床思考をわかりやすく・誠実に伝えられていた場面をチェック</div>
+        <div class="hint">複数選択OK</div>
+      </div>
+    </div>
+    <div class="check-list" id="checks-5"></div>
+    <button class="btn-next" onclick="nextPage(5)">次へ →</button>
+    <button class="btn-back" onclick="prevPage(5)">← 戻る</button>
+  </div>
+
+  <!-- Page 6: NEXT -->
+  <div class="page" data-page="6">
+    <div class="bubble-wrap">
+      <div class="bubble-avatar">🌟</div>
+      <div class="bubble">
+        <div class="section-label">NEXT STEP</div>
+        <div class="question">次に挑戦してほしいことを1つ選んでください</div>
+        <div class="hint">この発表からさらに成長するための「次の一歩」</div>
+      </div>
+    </div>
+    <div class="radio-list" id="radios-next"></div>
+    <button class="btn-next" onclick="nextPage(6)">次へ →</button>
+    <button class="btn-back" onclick="prevPage(6)">← 戻る</button>
+  </div>
+
+  <!-- Page 7: メッセージ -->
+  <div class="page" data-page="7">
+    <div class="bubble-wrap">
+      <div class="bubble-avatar">💌</div>
+      <div class="bubble">
+        <div class="section-label">メッセージ</div>
+        <div class="question">発表者へのポジティブな一言を書いてください</div>
+        <div class="hint">読んだ人の次への原動力になる言葉を</div>
+      </div>
+    </div>
+    <div class="textarea-wrap">
+      <label>メッセージ（任意）</label>
+      <textarea id="message" placeholder="例：問題点の優先順位づけが明確で、臨床推論の筋道がしっかり伝わってきました。次の発表も楽しみにしています！"></textarea>
+    </div>
+    <button class="btn-next" onclick="submitForm()" id="submit-btn">✅ 送信する</button>
+    <button class="btn-back" onclick="prevPage(7)">← 戻る</button>
+  </div>
+
+  <!-- Page 8: 完了 -->
+  <div class="page" data-page="8">
+    <div class="complete">
+      <div class="icon">🎉</div>
+      <h2>送信完了！</h2>
+      <p>フィードバックありがとうございました。<br>発表者にきっと伝わります。</p>
+    </div>
+  </div>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ===== GASのWebアプリURLをここに貼り付ける =====
+const GAS_URL = 'https://script.google.com/macros/s/AKfycbxNlhGzpSu6cthYaz1GQcQJhKT0JTsy_b0GKP2Oqz_VNwMKv9nxbAj1xn_c2Db80jrnog/exec';
+// ================================================
+
+const TOTAL_PAGES = 8;
+let currentPage = 0;
+
+const checkData = {
+  1: [
+    { tag:'主訴・ニーズ', main:'主訴だけでなく、患者さんの生活上のニーズや日常の困りごとまで丁寧に聴取できていた', sub:'「何が困っているか」を身体の症状と生活の文脈の両面からしっかり捉えられていたね' },
+    { tag:'現病歴の整理', main:'現病歴・既往歴を時系列で整理し、現在の病態との流れをわかりやすく説明できていた', sub:'「なぜ今この状態か」という病態のつながりが、聴いていてスッと伝わってきたよ' },
+    { tag:'社会的背景', main:'職業・家族構成・生活環境などの社会的背景をしっかり収集し、目標設定に活かしていた', sub:'患者さんの生活の背景が、治療計画の中に自然に息づいていたね' },
+    { tag:'情報の統合', main:'集めた情報をただ並べるのではなく、臨床推論につながる形でうまくまとめられていた', sub:'情報収集の段階から「何を解決したいか」という視点が感じられて、とてもよかったよ' },
+  ],
+  2: [
+    { tag:'仮説設定', main:'身体機能・日常生活・社会参加の視点から問題点を整理し、自分なりの仮説を立てられていた', sub:'「どこに問題があるか」の見立てが、きちんと論理的にまとまっていたね' },
+    { tag:'評価の根拠', main:'評価項目を選んだ理由を、解剖学・運動学・病態生理の視点からしっかり説明できていた', sub:'「なぜその評価をするのか」が聴いている側にも自然に伝わってきたよ' },
+    { tag:'評価の精度', main:'MMT・ROM・特殊テスト等の手技と判定基準を正確に理解し、丁寧に実施・記述できていた', sub:'評価の信頼性を大切にしようとする姿勢が、しっかり伝わってきたよ' },
+    { tag:'推論の統合', main:'複数の評価結果をつなぎ合わせて、問題点の因果関係を一貫したストーリーで伝えられていた', sub:'「点」ではなく「線」でつながる臨床推論の流れが、とてもよく伝わってきたよ' },
+  ],
+  3: [
+    { tag:'目標設定', main:'短期・長期目標を具体的かつ測定可能な形で設定し、患者さんの希望としっかり結びつけていた', sub:'「いつまでに何ができるか」が明確で、患者さんの生活目標と自然につながっていたね' },
+    { tag:'介入の根拠', main:'運動療法・物理療法等の介入選択を、エビデンスや生体力学的な根拠をもとに説明できていた', sub:'「なぜこの治療を選んだか」が、経験だけでなくちゃんと根拠から語られていたよ' },
+    { tag:'優先順位', main:'複数の問題点に対して介入の優先順位をきちんと整理し、その判断の理由も伝えられていた', sub:'「何を先に解決すべきか」という視点をしっかり持てているのが伝わってきたよ' },
+    { tag:'患者中心', main:'患者さんの価値観・生活背景・思いを大切にした、その人らしい治療計画を立てられていた', sub:'「この患者さんにとっての最善は何か」を丁寧に考えた姿勢が、計画全体から伝わってきたよ' },
+  ],
+  4: [
+    { tag:'客観的指標', main:'介入前後の変化をROM・MMT・疼痛スケール等の客観的な指標できちんと比較・提示できていた', sub:'「良くなった」を数値と生活の変化の両面で丁寧に示せていたね' },
+    { tag:'効果の考察', main:'治療効果が得られた理由を、神経生理学・生体力学・運動学の視点から自分なりに考察できていた', sub:'「なぜ良くなったのか」を科学的な根拠から説明しようとする姿勢がとても良かったよ' },
+    { tag:'再評価', main:'経過に応じて再評価を行い、仮説を修正しながら治療計画を柔軟に見直せていた', sub:'患者さんの変化に合わせて柔軟に考え直せる、大切な臨床判断の力が感じられたよ' },
+    { tag:'予後予測', main:'現在の状態をもとに、今後の経過や目標達成の見通しを根拠をもって説明できていた', sub:'「これからどうなるか」の見立てを、患者さんやチームと共有しようとする姿勢が伝わってきたよ' },
+  ],
+  5: [
+    { tag:'論理構成', main:'症例の概要→評価→問題点→目標→介入→効果判定の流れが、一本筋の通った発表になっていた', sub:'「なぜこうしたか」という臨床推論の道筋が、発表全体を通じてしっかり伝わってきたよ' },
+    { tag:'エビデンス活用', main:'評価・介入の根拠として文献やガイドラインをうまく取り入れ、自分の言葉で伝えられていた', sub:'科学的な根拠と自分の臨床判断をバランスよく組み合わせられていたね' },
+    { tag:'質疑応答', main:'質問の意図をしっかり受け取り、臨床的な根拠をもとに自分の考えを誠実に伝えられていた', sub:'わからないことも正直に向き合いながら、自分の臨床判断を言葉にしようとする姿勢が伝わってきたよ' },
+    { tag:'伝達力', main:'専門用語を使いながらも、聴衆にわかりやすく伝えるための工夫や言葉選びができていた', sub:'患者さんへの真摯な想いと熱量が、発表全体からじんわり伝わってきたよ' },
+  ],
+};
+
+const nextData = [
+  { arrow:'🔍', main:'評価を選んだ理由を、解剖学・運動学・病態生理の視点から言葉にしてみよう', sub:'「この仮説を確かめるためにこの評価を選んだ」という一言が加わると、臨床推論がぐっと深まるよ' },
+  { arrow:'🔗', main:'身体機能の問題と患者さんの日常生活・社会参加の困難を、一本の線でつなげてみよう', sub:'機能の問題→生活の制限→社会参加への影響、この流れを意識すると問題点の整理がより伝わりやすくなるよ' },
+  { arrow:'🎯', main:'目標設定に「患者さんの言葉」と「測定できる指標」を両方盛り込んでみよう', sub:'患者さんの希望＋客観的な指標が揃うと、目標がぐっと説得力を持つよ' },
+  { arrow:'📊', main:'治療の効果を「数値の変化」と「生活場面での変化」の両方で見せてみよう', sub:'ROMやMMTの数値に加えて生活の変化を添えると、効果がより伝わるよ' },
+  { arrow:'💡', main:'「なぜ改善したのか」を、解剖学や運動学の視点からもう一歩踏み込んで考えてみよう', sub:'効果の機序を自分なりに言葉にできると、次の症例にもきっと活かせるようになってくるよ' },
+  { arrow:'🔄', main:'再評価のタイミングや判断の目安を、あらかじめ計画に入れてみよう', sub:'「いつ・何を見て・どう判断するか」を意識することが、柔軟な臨床判断につながっていくよ' },
+  { arrow:'🗣️', main:'質疑応答で「すぐには答えられないけど、自分はこう考えました」という表現を使ってみよう', sub:'わからないことを正直に認めながら自分の考えを伝える姿勢は、とても大切な臨床家の力だよ' },
+];
+
+// Build check items
+[1,2,3,4,5].forEach(sec => {
+  const list = document.getElementById('checks-' + sec);
+  checkData[sec].forEach((item, i) => {
+    const el = document.createElement('div');
+    el.className = 'check-item';
+    el.dataset.sec = sec; el.dataset.idx = i;
+    el.innerHTML = `
+      <div class="check-box"><svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M2 6.5L5.5 10L11 3" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div class="check-content">
+        <div class="check-tag">${item.tag}</div>
+        <div class="check-main">${item.main}</div>
+        <div class="check-sub">${item.sub}</div>
+      </div>`;
+    el.addEventListener('click', () => el.classList.toggle('checked'));
+    list.appendChild(el);
+  });
+});
+
+// Build radio items
+const radioList = document.getElementById('radios-next');
+nextData.forEach((item, i) => {
+  const el = document.createElement('div');
+  el.className = 'radio-item';
+  el.dataset.idx = i;
+  el.innerHTML = `
+    <div class="radio-circle"><div class="radio-dot"></div></div>
+    <div class="radio-arrow">${item.arrow}</div>
+    <div>
+      <div class="radio-main">${item.main}</div>
+      <div class="radio-sub">${item.sub}</div>
+    </div>`;
+  el.addEventListener('click', () => {
+    radioList.querySelectorAll('.radio-item').forEach(r => r.classList.remove('selected'));
+    el.classList.add('selected');
+  });
+  radioList.appendChild(el);
+});
+
+function updateProgress(page) {
+  const pct = Math.round((page / TOTAL_PAGES) * 100);
+  document.getElementById('progress-bar').style.width = pct + '%';
+  document.getElementById('progress-text').textContent = (page + 1) + ' / ' + (TOTAL_PAGES + 1);
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+function nextPage(from) {
+  if (from === 0) {
+    if (!document.getElementById('presenter-facility').value) { showToast('発表者の施設を選択してください'); return; }
+    if (!document.getElementById('presenter-name').value.trim()) { showToast('発表者名を入力してください'); return; }
+    if (!document.getElementById('evaluator-facility').value) { showToast('評価者の施設を選択してください'); return; }
+    if (!document.getElementById('evaluator-name').value.trim()) { showToast('評価者名を入力してください'); return; }
+    if (!document.getElementById('eval-date').value) { showToast('実施日を入力してください'); return; }
+  }
+  goTo(from + 1);
+}
+
+function prevPage(from) { goTo(from - 1); }
+
+function goTo(page) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelector('[data-page="' + page + '"]').classList.add('active');
+  currentPage = page;
+  updateProgress(page);
+  window.scrollTo(0, 0);
+}
+
+async function submitForm() {
+  const btn = document.getElementById('submit-btn');
+  btn.textContent = '送信中...'; btn.disabled = true;
+
+  const getChecked = (sec) => {
+    const items = document.querySelectorAll('[data-sec="' + sec + '"].checked');
+    return Array.from(items).map(el => checkData[sec][el.dataset.idx].tag).join('、') || 'なし';
+  };
+  const selectedNext = document.querySelector('.radio-item.selected');
+
+  const payload = {
+    presenterFacility: document.getElementById('presenter-facility').value,
+    presenterName: document.getElementById('presenter-name').value,
+    evaluatorFacility: document.getElementById('evaluator-facility').value,
+    evaluatorName: document.getElementById('evaluator-name').value,
+    evalDate: document.getElementById('eval-date').value,
+    sec1: getChecked(1),
+    sec2: getChecked(2),
+    sec3: getChecked(3),
+    sec4: getChecked(4),
+    sec5: getChecked(5),
+    nextStep: selectedNext ? nextData[selectedNext.dataset.idx].main : 'なし',
+    message: document.getElementById('message').value || 'なし',
+  };
+
+  if (GAS_URL === 'https://script.google.com/macros/s/AKfycbxNlhGzpSu6cthYaz1GQcQJhKT0JTsy_b0GKP2Oqz_VNwMKv9nxbAj1xn_c2Db80jrnog/exec') {
+    console.log('送信データ:', payload);
+    goTo(8); return;
+  }
+
+  try {
+    await fetch(GAS_URL, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    goTo(8);
+  } catch (e) {
+    btn.textContent = '✅ 送信する'; btn.disabled = false;
+    showToast('送信に失敗しました。もう一度お試しください');
+  }
+}
+
+updateProgress(0);
+</script>
+</body>
+</html>
